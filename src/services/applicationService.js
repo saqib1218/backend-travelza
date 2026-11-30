@@ -1,8 +1,16 @@
 const applicationRepository = require("../repositories/applicationRepository");
 const { generateTrackingId } = require("../utils/trackingId");
 const ApiError = require("../utils/ApiError");
+const notificationService = require("./notificationService");
 
 const VALID_VISA_TYPES = ["tourism", "business", "family"];
+const VALID_STATUSES = [
+  "submitted",
+  "in_review",
+  "processing",
+  "approved",
+  "rejected",
+];
 
 function validateCreateInput(data) {
   const { fullName, email, phone, destination, visaType } = data || {};
@@ -33,7 +41,7 @@ async function createApplication(data) {
     throw new ApiError(400, "Validation failed", { details: errors });
   }
 
-  const application = await applicationRepository.create({
+  const { application, notificationId } = await applicationRepository.create({
     trackingId: generateTrackingId(),
     fullName: data.fullName.trim(),
     email: data.email.trim().toLowerCase(),
@@ -42,6 +50,8 @@ async function createApplication(data) {
     visaType: data.visaType,
     travellers: Array.isArray(data.travellers) ? data.travellers : [],
   });
+
+  notificationService.dispatch(notificationId);
 
   return application;
 }
@@ -67,11 +77,21 @@ async function getById(id) {
 }
 
 async function updateStatus(id, status) {
-  const application = await applicationRepository.updateStatus(id, status);
-  if (!application) {
+  if (!VALID_STATUSES.includes(status)) {
+    throw new ApiError(
+      400,
+      `Status must be one of: ${VALID_STATUSES.join(", ")}.`
+    );
+  }
+
+  const result = await applicationRepository.updateStatus(id, status);
+  if (!result) {
     throw new ApiError(404, "Application not found.");
   }
-  return application;
+
+  notificationService.dispatch(result.notificationId);
+
+  return result.application;
 }
 
 async function updatePayment(id, paymentStatus) {

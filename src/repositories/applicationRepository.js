@@ -1,15 +1,32 @@
 const pool = require("../db/pool");
+const notificationRepository = require("./notificationRepository");
 
 async function create(data) {
   const { trackingId, fullName, email, phone, destination, visaType, travellers } = data;
-  const { rows } = await pool.query(
-    `INSERT INTO applications
-       (tracking_id, full_name, email, phone, destination, visa_type, travellers)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     RETURNING *`,
-    [trackingId, fullName, email, phone, destination, visaType, JSON.stringify(travellers || [])]
-  );
-  return rows[0];
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `INSERT INTO applications
+         (tracking_id, full_name, email, phone, destination, visa_type, travellers)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING *`,
+      [trackingId, fullName, email, phone, destination, visaType, JSON.stringify(travellers || [])]
+    );
+    const application = rows[0];
+    const notificationId = await notificationRepository.enqueue(client, {
+      applicationId: application.id,
+      eventType: notificationRepository.EVENTS.SUBMITTED,
+      recipientEmail: application.email,
+    });
+    await client.query("COMMIT");
+    return { application, notificationId };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 async function findByTrackingId(trackingId) {
@@ -50,14 +67,46 @@ async function findById(id) {
 }
 
 async function updateStatus(id, status) {
-  const { rows } = await pool.query(
-    `UPDATE applications
-     SET status = $1, updated_at = NOW()
-     WHERE id = $2
-     RETURNING *`,
-    [status, id]
-  );
-  return rows[0] || null;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const current = await client.query(
+      "SELECT status FROM applications WHERE id = $1 FOR UPDATE",
+      [id]
+    );
+    if (current.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+    const previousStatus = current.rows[0].status;
+
+    const { rows } = await client.query(
+      `UPDATE applications
+       SET status = $1, updated_at = NOW()
+       WHERE id = $2
+       RETURNING *`,
+      [status, id]
+    );
+    const application = rows[0];
+
+    let notificationId = null;
+    const eventType = notificationRepository.STATUS_EVENTS[status];
+    if (eventType && previousStatus !== status) {
+      notificationId = await notificationRepository.enqueue(client, {
+        applicationId: application.id,
+        eventType,
+        recipientEmail: application.email,
+      });
+    }
+
+    await client.query("COMMIT");
+    return { application, notificationId };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 async function updatePayment(id, paymentStatus) {
