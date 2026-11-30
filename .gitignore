@@ -1,0 +1,20 @@
+# dependencies
+node_modules
+
+# environment variables (never commit)
+.env
+.env.local
+.env.development.local
+.env.production.local
+
+# logs
+*.log
+npm-debug.log*
+
+# build output
+dist
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.vscode

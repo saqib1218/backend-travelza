@@ -1,0 +1,27 @@
+CREATE TABLE IF NOT EXISTS admin_users (
+  id SERIAL PRIMARY KEY,
+  email VARCHAR(255) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  name VARCHAR(100) NOT NULL DEFAULT 'Admin',
+  role VARCHAR(50) NOT NULL DEFAULT 'admin',
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_users_email ON admin_users (email);
+
+CREATE TABLE IF NOT EXISTS packages (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(255) NOT NULL,
+  destination VARCHAR(255) NOT NULL DEFAULT 'all',
+  price NUMERIC(10, 2) NOT NULL DEFAULT 0,
+  processing_time VARCHAR(100) NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE applications
+  ADD COLUMN IF NOT EXISTS travellers JSONB NOT NULL DEFAULT '[]'::jsonb;
