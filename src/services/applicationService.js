@@ -12,48 +12,84 @@ const VALID_STATUSES = [
   "rejected",
 ];
 
+function buildApplicants(data) {
+  const shared = {
+    destination: (data.destination || "").trim(),
+    visaType: data.visaType,
+  };
+  const travellers = Array.isArray(data.travellers) ? data.travellers : [];
+
+  if (travellers.length === 0) {
+    return [
+      {
+        fullName: (data.fullName || "").trim(),
+        email: (data.email || "").trim().toLowerCase(),
+        phone: (data.phone || "").trim(),
+        travellers: [],
+        ...shared,
+      },
+    ];
+  }
+
+  return travellers.map((t) => ({
+    fullName:
+      `${(t.firstName || "").trim()} ${(t.lastName || "").trim()}`.trim() ||
+      (data.fullName || "").trim(),
+    email: String(t.email || data.email || "")
+      .trim()
+      .toLowerCase(),
+    phone: t.phone
+      ? `${t.phoneCode || ""}${t.phone}`.trim()
+      : (data.phone || "").trim(),
+    travellers: [t],
+    ...shared,
+  }));
+}
+
 function validateCreateInput(data) {
-  const { fullName, email, phone, destination, visaType } = data || {};
   const errors = {};
 
-  if (!fullName || typeof fullName !== "string" || fullName.trim().length < 2) {
-    errors.fullName = "Full name is required (min 2 characters).";
-  }
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    errors.email = "A valid email is required.";
-  }
-  if (!phone || phone.trim().length < 7) {
-    errors.phone = "A valid phone number is required.";
-  }
-  if (!destination || destination.trim().length < 2) {
+  if (!data.destination || data.destination.trim().length < 2) {
     errors.destination = "Destination country is required.";
   }
-  if (!VALID_VISA_TYPES.includes(visaType)) {
+  if (!VALID_VISA_TYPES.includes(data.visaType)) {
     errors.visaType = `Visa type must be one of: ${VALID_VISA_TYPES.join(", ")}.`;
   }
 
-  return errors;
+  const applicants = buildApplicants(data);
+  applicants.forEach((a, i) => {
+    const prefix = applicants.length > 1 ? `travellers[${i}].` : "";
+    if (!a.fullName || a.fullName.length < 2) {
+      errors[`${prefix}fullName`] =
+        "Full name is required (min 2 characters).";
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email)) {
+      errors[`${prefix}email`] = "A valid email is required.";
+    }
+    if (!a.phone || a.phone.length < 7) {
+      errors[`${prefix}phone`] = "A valid phone number is required.";
+    }
+  });
+
+  return { errors, applicants };
 }
 
 async function createApplication(data) {
-  const errors = validateCreateInput(data);
+  const { errors, applicants } = validateCreateInput(data || {});
   if (Object.keys(errors).length > 0) {
     throw new ApiError(400, "Validation failed", { details: errors });
   }
 
-  const { application, notificationId } = await applicationRepository.create({
+  const withIds = applicants.map((a) => ({
+    ...a,
     trackingId: generateTrackingId(),
-    fullName: data.fullName.trim(),
-    email: data.email.trim().toLowerCase(),
-    phone: data.phone.trim(),
-    destination: data.destination.trim(),
-    visaType: data.visaType,
-    travellers: Array.isArray(data.travellers) ? data.travellers : [],
-  });
+  }));
 
-  notificationService.dispatch(notificationId);
+  const created = await applicationRepository.createMany(withIds);
 
-  return application;
+  created.forEach((c) => notificationService.dispatch(c.notificationId));
+
+  return created.map((c) => c.application);
 }
 
 async function trackApplication(trackingId) {
@@ -76,7 +112,11 @@ async function getById(id) {
   return application;
 }
 
-async function updateStatus(id, status) {
+async function updateStatus(
+  id,
+  status,
+  { note = null, attachment = null, attachmentFilename = null } = {}
+) {
   if (!VALID_STATUSES.includes(status)) {
     throw new ApiError(
       400,
@@ -84,7 +124,11 @@ async function updateStatus(id, status) {
     );
   }
 
-  const result = await applicationRepository.updateStatus(id, status);
+  const result = await applicationRepository.updateStatus(id, status, {
+    note,
+    attachment,
+    attachmentFilename,
+  });
   if (!result) {
     throw new ApiError(404, "Application not found.");
   }

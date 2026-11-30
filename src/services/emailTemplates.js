@@ -112,7 +112,23 @@ function logoHtml() {
   return '<span style="font-size:26px;font-weight:800;letter-spacing:-0.5px;color:#0b2545;">Travelza</span>';
 }
 
-function render(eventType, application) {
+function noteBlockHtml(note) {
+  if (!note || !String(note).trim()) return "";
+  return `<tr>
+          <td class="tz-pad" style="padding:12px 36px 8px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#fce9db;border-radius:10px;">
+              <tr>
+                <td style="padding:16px 18px;">
+                  <p style="margin:0;font-size:11px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:#5b6b7c;">Message from our team</p>
+                  <p style="margin:8px 0 0;font-size:14px;line-height:1.6;color:#0b2545;">${escapeHtml(note)}</p>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>`;
+}
+
+function render(eventType, application, { note = null } = {}) {
   const config = EVENT_CONFIG[eventType];
   if (!config) {
     throw new Error(`Unknown email event type: ${eventType}`);
@@ -148,6 +164,7 @@ function render(eventType, application) {
     statusLabel: config.statusLabel,
     statusBg: config.statusBg,
     statusColor: config.statusColor,
+    noteBlock: noteBlockHtml(note),
     trackUrl,
     supportEmail: env.supportEmail,
     contactUrl: `${env.frontendUrl}/contact`,
@@ -167,11 +184,14 @@ function render(eventType, application) {
       `Travelza status: ${config.statusLabel}`,
     ].join("\n"),
     `Track your application: ${trackUrl}\nEnter your Application ID on the tracking page to see your current status.`,
+    note && String(note).trim() ? `Message from our team:\n${note}` : null,
     htmlToText(closing),
     "Best regards,\nTravelza Support Team",
     `Need help? Email ${env.supportEmail} or visit ${env.frontendUrl}/contact and quote your Application ID.`,
     "Travelza is a private consultancy and is not a government agency. Visa decisions are made by the relevant government authorities.",
-  ].join("\n\n");
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 
   return { subject, html, text };
 }

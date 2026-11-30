@@ -1,0 +1,4 @@
+ALTER TABLE email_notifications
+  ADD COLUMN IF NOT EXISTS note TEXT,
+  ADD COLUMN IF NOT EXISTS attachment BYTEA,
+  ADD COLUMN IF NOT EXISTS attachment_filename VARCHAR(255);

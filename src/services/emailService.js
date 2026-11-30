@@ -49,13 +49,16 @@ async function verify() {
   }
 }
 
-async function send({ to, subject, html, text }) {
+async function send({ to, subject, html, text, attachments }) {
   const info = await getTransporter().sendMail({
     from: env.smtp.from,
     to,
     subject,
     html,
     text,
+    attachments: Array.isArray(attachments) && attachments.length
+      ? attachments
+      : undefined,
   });
   return info.messageId || null;
 }

@@ -1,26 +1,37 @@
 const pool = require("../db/pool");
 const notificationRepository = require("./notificationRepository");
 
-async function create(data) {
-  const { trackingId, fullName, email, phone, destination, visaType, travellers } = data;
+async function createMany(applicants) {
   const client = await pool.connect();
+  const created = [];
   try {
     await client.query("BEGIN");
-    const { rows } = await client.query(
-      `INSERT INTO applications
-         (tracking_id, full_name, email, phone, destination, visa_type, travellers)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING *`,
-      [trackingId, fullName, email, phone, destination, visaType, JSON.stringify(travellers || [])]
-    );
-    const application = rows[0];
-    const notificationId = await notificationRepository.enqueue(client, {
-      applicationId: application.id,
-      eventType: notificationRepository.EVENTS.SUBMITTED,
-      recipientEmail: application.email,
-    });
+    for (const a of applicants) {
+      const { rows } = await client.query(
+        `INSERT INTO applications
+           (tracking_id, full_name, email, phone, destination, visa_type, travellers)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING *`,
+        [
+          a.trackingId,
+          a.fullName,
+          a.email,
+          a.phone,
+          a.destination,
+          a.visaType,
+          JSON.stringify(a.travellers || []),
+        ]
+      );
+      const application = rows[0];
+      const notificationId = await notificationRepository.enqueue(client, {
+        applicationId: application.id,
+        eventType: notificationRepository.EVENTS.SUBMITTED,
+        recipientEmail: application.email,
+      });
+      created.push({ application, notificationId });
+    }
     await client.query("COMMIT");
-    return { application, notificationId };
+    return created;
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     throw err;
@@ -66,7 +77,11 @@ async function findById(id) {
   return rows[0] || null;
 }
 
-async function updateStatus(id, status) {
+async function updateStatus(
+  id,
+  status,
+  { note = null, attachment = null, attachmentFilename = null } = {}
+) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -96,6 +111,9 @@ async function updateStatus(id, status) {
         applicationId: application.id,
         eventType,
         recipientEmail: application.email,
+        note,
+        attachment,
+        attachmentFilename,
       });
     }
 
@@ -129,7 +147,7 @@ async function remove(id) {
 }
 
 module.exports = {
-  create,
+  createMany,
   findByTrackingId,
   findById,
   findAll,

@@ -21,13 +21,20 @@ const OPPOSITE_EVENT = {
   [EVENTS.REJECTED]: EVENTS.ACCEPTED,
 };
 
-async function enqueue(client, { applicationId, eventType, recipientEmail }) {
+async function enqueue(client, {
+  applicationId,
+  eventType,
+  recipientEmail,
+  note = null,
+  attachment = null,
+  attachmentFilename = null,
+}) {
   await client.query("SAVEPOINT email_notification");
   try {
     await client.query(
       `INSERT INTO email_notifications AS n
-         (application_id, event_type, recipient_email)
-       VALUES ($1, $2, $3)
+         (application_id, event_type, recipient_email, note, attachment, attachment_filename)
+       VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (application_id, event_type) DO UPDATE
          SET status = 'pending',
              attempts = 0,
@@ -35,16 +42,27 @@ async function enqueue(client, { applicationId, eventType, recipientEmail }) {
              sent_at = NULL,
              message_id = NULL,
              recipient_email = EXCLUDED.recipient_email,
+             note = EXCLUDED.note,
+             attachment = EXCLUDED.attachment,
+             attachment_filename = EXCLUDED.attachment_filename,
              updated_at = NOW()
          WHERE n.status = 'skipped'
             OR (n.status = 'sent' AND EXISTS (
                  SELECT 1 FROM email_notifications o
                  WHERE o.application_id = n.application_id
-                   AND o.event_type = $4
+                   AND o.event_type = $7
                    AND o.status = 'sent'
                    AND o.sent_at > n.sent_at
                ))`,
-      [applicationId, eventType, recipientEmail, OPPOSITE_EVENT[eventType] || null]
+      [
+        applicationId,
+        eventType,
+        recipientEmail,
+        note,
+        attachment,
+        attachmentFilename,
+        OPPOSITE_EVENT[eventType] || null,
+      ]
     );
     const { rows } = await client.query(
       `SELECT id FROM email_notifications

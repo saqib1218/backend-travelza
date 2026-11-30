@@ -66,10 +66,21 @@ async function dispatch(notificationId) {
       return "skipped";
     }
 
-    const message = emailTemplates.render(claimed.event_type, application);
+    const message = emailTemplates.render(claimed.event_type, application, {
+      note: claimed.note,
+    });
+    const attachments = claimed.attachment
+      ? [
+          {
+            filename: claimed.attachment_filename || "attachment.pdf",
+            content: claimed.attachment,
+          },
+        ]
+      : undefined;
     const messageId = await emailService.send({
       to: claimed.recipient_email,
       ...message,
+      attachments,
     });
     outcome = "sent";
 

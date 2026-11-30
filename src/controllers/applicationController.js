@@ -2,11 +2,15 @@ const applicationService = require("../services/applicationService");
 
 async function createApplication(req, res, next) {
   try {
-    const application = await applicationService.createApplication(req.body);
+    const applications = await applicationService.createApplication(req.body);
     res.status(201).json({
-      message: "Application submitted successfully.",
-      trackingId: application.tracking_id,
-      application,
+      message:
+        applications.length > 1
+          ? `${applications.length} applications submitted successfully.`
+          : "Application submitted successfully.",
+      trackingId: applications[0].tracking_id,
+      trackingIds: applications.map((a) => a.tracking_id),
+      applications,
     });
   } catch (err) {
     next(err);
@@ -56,9 +60,22 @@ async function getById(req, res, next) {
 
 async function updateStatus(req, res, next) {
   try {
+    const note =
+      typeof req.body.note === "string" && req.body.note.trim()
+        ? req.body.note.trim()
+        : null;
+    const attachment = req.file ? req.file.buffer : null;
+    const attachmentFilename = req.file
+      ? (req.file.originalname || "attachment.pdf")
+          .split(/[\\/]/)
+          .pop()
+          .replace(/[^\w.-]/g, "_")
+          .slice(0, 200)
+      : null;
     const application = await applicationService.updateStatus(
       req.params.id,
-      req.body.status
+      req.body.status,
+      { note, attachment, attachmentFilename }
     );
     res.json({ message: "Status updated.", application });
   } catch (err) {
